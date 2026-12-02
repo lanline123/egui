@@ -267,6 +267,9 @@ pub struct State {
     /// See [`Self::set_clipboard_shortcuts`].
     clipboard_shortcuts: bool,
 
+    /// See [`Self::set_clipboard_shortcuts_emit_key_events`].
+    clipboard_shortcuts_emit_key_events: bool,
+
     ime_cursor_rect_px: Option<egui::Rect>,
     old_ime_purpose: egui::IMEPurpose,
 
@@ -655,6 +658,7 @@ impl State {
             allow_ime: false,
             ime_reset: Default::default(),
             clipboard_shortcuts: true,
+            clipboard_shortcuts_emit_key_events: false,
             ime_cursor_rect_px: None,
             old_ime_purpose: egui::IMEPurpose::Normal,
             #[cfg(all(
@@ -2033,6 +2037,43 @@ impl State {
         self.clipboard_shortcuts = enabled;
     }
 
+    /// Should clipboard keyboard shortcuts also be delivered as
+    /// ordinary [`egui::Event::Key`] events?
+    ///
+    /// See [`Self::set_clipboard_shortcuts_emit_key_events`].
+    #[inline]
+    pub fn clipboard_shortcuts_emit_key_events(&self) -> bool {
+        self.clipboard_shortcuts_emit_key_events
+    }
+
+    /// In addition to translating a clipboard shortcut into its
+    /// [`egui::Event::Cut`]/[`egui::Event::Copy`]/[`egui::Event::Paste`]
+    /// event, also deliver the press as an ordinary [`egui::Event::Key`],
+    /// so the application can bind the chord itself.
+    ///
+    /// Only the primary-modifier chords (Cmd/Ctrl+<kbd>X</kbd>/<kbd>C</kbd>/<kbd>V</kbd>)
+    /// are delivered this way; the dedicated Cut/Copy/Paste keys and the
+    /// Windows alternate chords (<kbd>Shift</kbd>+<kbd>Delete</kbd>,
+    /// <kbd>Ctrl</kbd>/<kbd>Shift</kbd>+<kbd>Insert</kbd>) keep producing
+    /// only the clipboard event, exactly as before.
+    ///
+    /// The key event goes through the ordinary press path, so its
+    /// release pairs with the press and repeats keep the first identity.
+    /// Widgets that consume the clipboard events are unaffected: a
+    /// focused [`egui::TextEdit`] still receives its
+    /// [`egui::Event::Paste`], and an application that binds the chord
+    /// is expected to stand down while a widget holds focus (the usual
+    /// focus gate).
+    ///
+    /// Only takes effect while clipboard shortcuts are enabled
+    /// (see [`Self::set_clipboard_shortcuts`]).
+    ///
+    /// Default: `false` (clipboard events only, the historical behavior).
+    #[inline]
+    pub fn set_clipboard_shortcuts_emit_key_events(&mut self, enabled: bool) {
+        self.clipboard_shortcuts_emit_key_events = enabled;
+    }
+
     #[inline]
     pub fn egui_ctx(&self) -> &egui::Context {
         &self.egui_ctx
@@ -3108,6 +3149,11 @@ impl State {
     /// identity for the physical key, and a `None` marker is recorded so the
     /// matching release cannot clear another physical alias.
     ///
+    /// With [`Self::set_clipboard_shortcuts_emit_key_events`] enabled, a
+    /// Cmd/Ctrl+X/C/V chord instead goes through the ordinary press path
+    /// after its clipboard event, so the press is also delivered as an
+    /// [`egui::Event::Key`] and its release pairs with that press.
+    ///
     /// Returns `true` if the event was a clipboard shortcut (and was consumed).
     fn try_clipboard_shortcut(
         &mut self,
@@ -3133,8 +3179,24 @@ impl State {
             return false;
         }
 
-        self.release_keyboard_input(physical);
-        let _ = self.held_keys.press(physical, translated, false);
+        if self.clipboard_shortcuts_emit_key_events
+            && self.modifiers.command_only()
+            && matches!(active_key, egui::Key::X | egui::Key::C | egui::Key::V)
+        {
+            // Opt-in dual delivery: the clipboard event above stands,
+            // and the press is ALSO delivered as an ordinary key event
+            // through the ordinary press path, so the application can
+            // bind the chord itself. The release then pairs with this
+            // press, and a repeat keeps the first identity.
+            let physical_key = match physical {
+                winit::keyboard::PhysicalKey::Code(code) => key_from_key_code(code),
+                winit::keyboard::PhysicalKey::Unidentified(_) => None,
+            };
+            let _ = self.press_keyboard_input(physical, physical_key, translated);
+        } else {
+            self.release_keyboard_input(physical);
+            let _ = self.held_keys.press(physical, translated, false);
+        }
         true
     }
 

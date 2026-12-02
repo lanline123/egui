@@ -422,6 +422,27 @@ pub struct NativeOptions {
     /// Defaults to true.
     pub clipboard_shortcuts: bool,
 
+    /// Should clipboard keyboard shortcuts also be delivered as
+    /// ordinary [`egui::Event::Key`] events, in addition to the
+    /// [`egui::Event::Cut`]/[`egui::Event::Copy`]/[`egui::Event::Paste`]
+    /// events they are translated into?
+    ///
+    /// Set this to `true` if your app binds Cmd/Ctrl+X/C/V itself by
+    /// scanning key events: with only the translation enabled, the key
+    /// press never reaches the event queue as a key event. Widgets
+    /// such as [`egui::TextEdit`] keep working off the clipboard
+    /// events; an app binding the chords itself is expected to stand
+    /// down while a widget holds focus.
+    ///
+    /// This applies to all viewports.
+    /// See also `egui_winit::State::set_clipboard_shortcuts_emit_key_events`.
+    ///
+    /// There is no web equivalent: on the web, the key presses are
+    /// always also delivered as [`egui::Event::Key`].
+    ///
+    /// Defaults to false.
+    pub clipboard_shortcuts_emit_key_events: bool,
+
     /// Android application for `winit`'s event loop.
     ///
     /// This value is required on Android to correctly create the event loop. See
@@ -507,6 +528,8 @@ impl Default for NativeOptions {
             dithering: true,
 
             clipboard_shortcuts: true,
+
+            clipboard_shortcuts_emit_key_events: false,
 
             #[cfg(target_os = "android")]
             android_app: None,

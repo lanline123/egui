@@ -111,6 +111,9 @@ struct GlutinWindowContext {
     /// Passed on to each [`egui_winit::State`]. See [`NativeOptions::clipboard_shortcuts`].
     clipboard_shortcuts: bool,
 
+    /// Passed on to each [`egui_winit::State`]. See [`NativeOptions::clipboard_shortcuts_emit_key_events`].
+    clipboard_shortcuts_emit_key_events: bool,
+
     current_gl_context: Option<glutin::context::PossiblyCurrentContext>,
     not_current_gl_context: Option<glutin::context::NotCurrentContext>,
 
@@ -1353,6 +1356,8 @@ impl GlutinWindowContext {
             viewport_from_window,
             max_texture_side: None,
             clipboard_shortcuts: native_options.clipboard_shortcuts,
+            clipboard_shortcuts_emit_key_events: native_options
+                .clipboard_shortcuts_emit_key_events,
             window_from_viewport,
             focused_viewport: Some(ViewportId::ROOT),
         };
@@ -1416,6 +1421,8 @@ impl GlutinWindowContext {
                 self.max_texture_side,
             );
             egui_winit.set_clipboard_shortcuts(self.clipboard_shortcuts);
+            egui_winit
+                .set_clipboard_shortcuts_emit_key_events(self.clipboard_shortcuts_emit_key_events);
             egui_winit
         });
 

@@ -93,6 +93,9 @@ pub struct SharedState {
 
     /// Passed on to each [`egui_winit::State`]. See [`NativeOptions::clipboard_shortcuts`].
     clipboard_shortcuts: bool,
+
+    /// Passed on to each [`egui_winit::State`]. See [`NativeOptions::clipboard_shortcuts_emit_key_events`].
+    clipboard_shortcuts_emit_key_events: bool,
 }
 
 pub type Viewports = egui::OrderedViewportIdMap<Viewport>;
@@ -165,6 +168,7 @@ impl<'app> WgpuWinitApp<'app> {
             painter,
             viewport_from_window,
             clipboard_shortcuts,
+            clipboard_shortcuts_emit_key_events,
             ..
         } = &mut *shared;
 
@@ -175,6 +179,7 @@ impl<'app> WgpuWinitApp<'app> {
                 viewport_from_window,
                 painter,
                 *clipboard_shortcuts,
+                *clipboard_shortcuts_emit_key_events,
             );
         }
     }
@@ -187,6 +192,7 @@ impl<'app> WgpuWinitApp<'app> {
             viewport_from_window,
             painter,
             clipboard_shortcuts,
+            clipboard_shortcuts_emit_key_events,
             ..
         } = &mut *running.shared.borrow_mut();
 
@@ -204,6 +210,7 @@ impl<'app> WgpuWinitApp<'app> {
             viewport_from_window,
             painter,
             *clipboard_shortcuts,
+            *clipboard_shortcuts_emit_key_events,
         );
     }
 
@@ -315,6 +322,9 @@ impl<'app> WgpuWinitApp<'app> {
             painter.max_texture_side(),
         );
         egui_winit.set_clipboard_shortcuts(self.native_options.clipboard_shortcuts);
+        egui_winit.set_clipboard_shortcuts_emit_key_events(
+            self.native_options.clipboard_shortcuts_emit_key_events,
+        );
 
         #[cfg(feature = "accesskit")]
         {
@@ -374,6 +384,9 @@ impl<'app> WgpuWinitApp<'app> {
             focused_viewport: Some(ViewportId::ROOT),
             resized_viewport: None,
             clipboard_shortcuts: self.native_options.clipboard_shortcuts,
+            clipboard_shortcuts_emit_key_events: self
+                .native_options
+                .clipboard_shortcuts_emit_key_events,
         }));
 
         {
@@ -1135,6 +1148,7 @@ impl Viewport {
         windows_id: &mut HashMap<WindowId, ViewportId>,
         painter: &mut egui_wgpu::winit::Painter,
         clipboard_shortcuts: bool,
+        clipboard_shortcuts_emit_key_events: bool,
     ) {
         if self.window.is_some() {
             return; // we already have one
@@ -1166,6 +1180,8 @@ impl Viewport {
                     painter.max_texture_side(),
                 );
                 egui_winit.set_clipboard_shortcuts(clipboard_shortcuts);
+                egui_winit
+                    .set_clipboard_shortcuts_emit_key_events(clipboard_shortcuts_emit_key_events);
                 self.egui_winit = Some(egui_winit);
 
                 egui_winit::update_viewport_info(&mut self.info, egui_ctx, &window, true);
@@ -1239,6 +1255,7 @@ fn render_immediate_viewport(
             painter,
             viewport_from_window,
             clipboard_shortcuts,
+            clipboard_shortcuts_emit_key_events,
             ..
         } = &mut *shared.borrow_mut();
 
@@ -1258,6 +1275,7 @@ fn render_immediate_viewport(
                     viewport_from_window,
                     painter,
                     *clipboard_shortcuts,
+                    *clipboard_shortcuts_emit_key_events,
                 );
             });
         }
