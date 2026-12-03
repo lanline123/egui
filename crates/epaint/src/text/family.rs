@@ -48,7 +48,15 @@ impl Family {
                     }
                 }
                 Err(err) => {
-                    panic!("Error parsing {:?} TTF/OTF font file: {err}", insert.name);
+                    // qimu #106 hardening: a single unparseable face (e.g. a
+                    // system font borrowed at runtime for fallback coverage)
+                    // must not kill the whole process. Skip the face and log
+                    // it; the chain keeps the remaining faces, and a chain
+                    // left empty is already reported just below.
+                    log::error!(
+                        "Error parsing {:?} TTF/OTF font file: {err}; skipping this face",
+                        insert.name
+                    );
                 }
             }
         }
