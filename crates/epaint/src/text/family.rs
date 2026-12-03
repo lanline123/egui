@@ -40,7 +40,28 @@ impl Family {
     /// Install the fonts the providers want for `name` up front, in provider order.
     pub fn new(name: &FontFamily, faces: &mut FaceStore, providers: &FontProviders) -> Self {
         let mut chain: Vec<FontFaceKey> = Vec::new();
-        for insert in providers.fonts_for_family(name) {
+        let inserts = providers.fonts_for_family(name);
+        let total = inserts.len();
+        for (i, insert) in inserts.into_iter().enumerate() {
+            // qimu #106 black box: one marker per face, emitted
+            // BEFORE its install, so if an install never returns
+            // (a pathological face in the host machine's font
+            // library, or a chain so long it parses for minutes)
+            // the host log's last marker names the face it
+            // stopped on, and a marker stream that eventually
+            // completes tells the two failure shapes apart.
+            // Marker only; the install below is untouched.
+            if crate::trace_hook_installed() {
+                crate::trace(&alloc::format!(
+                    "editor.font face {}/{} family={:?} face={:?} idx={} bytes={}",
+                    i + 1,
+                    total,
+                    name,
+                    insert.name,
+                    insert.data.index,
+                    AsRef::<[u8]>::as_ref(&*insert.data.font).len(),
+                ));
+            }
             match faces.install(&insert.name, &insert.data) {
                 Ok(key) => {
                     if !chain.contains(&key) {

@@ -199,3 +199,40 @@ pub enum Primitive {
 
 /// Was epaint compiled with the `rayon` feature?
 pub const HAS_RAYON: bool = cfg!(feature = "rayon");
+
+// ---------------------------------------------------------------------------
+// Host trace hook (qimu #106 black box; mirrors the hook the
+// deckcraft ui-egui crate exposes to the same host).
+//
+// Standalone epaint never installs a hook, and every [`trace`]
+// call is then a single `OnceLock` read. A host embedding egui
+// (qimu's client) installs one function pointer at startup; the
+// text stack calls it around the per-face installs of
+// `Family::new` so that a hang inside font parsing leaves the
+// last face it reached in the host's log. Markers only — the
+// hook's output must never feed back into behavior.
+
+/// The host-installed trace hook: one already-formatted marker
+/// line per call.
+pub type TraceHook = fn(&str);
+
+static TRACE_HOOK: std::sync::OnceLock<TraceHook> = std::sync::OnceLock::new();
+
+/// Install the host's trace hook (the first installer wins;
+/// later calls are ignored).
+pub fn set_trace_hook(hook: TraceHook) {
+    let _ = TRACE_HOOK.set(hook);
+}
+
+/// Whether a trace hook is installed, so hot paths can skip
+/// formatting a marker nobody will read.
+pub(crate) fn trace_hook_installed() -> bool {
+    TRACE_HOOK.get().is_some()
+}
+
+/// Emit one stage marker to the installed hook, if any.
+pub(crate) fn trace(msg: &str) {
+    if let Some(hook) = TRACE_HOOK.get() {
+        hook(msg);
+    }
+}
