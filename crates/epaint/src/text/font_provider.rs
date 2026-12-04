@@ -112,6 +112,18 @@ impl FontProviders {
         if base_char.is_control() || is_combining_mark(base_char) {
             return None;
         }
+        // qimu #106 probe round 2: discovery asks the providers
+        // for a font on the UI thread, and a provider may block
+        // (the system provider waits for its background font
+        // enumeration to finish). The caller caches per
+        // (family, char), so this stays one marker per miss;
+        // it separates "died inside a provider" from "died
+        // installing a configured face". Marker only.
+        if crate::trace_hook_installed() {
+            crate::trace(&alloc::format!(
+                "editor.font discover family={family:?} cluster={cluster:?}"
+            ));
+        }
 
         let request = FallbackRequest { cluster, family };
 

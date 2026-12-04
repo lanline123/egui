@@ -40,8 +40,23 @@ impl Family {
     /// Install the fonts the providers want for `name` up front, in provider order.
     pub fn new(name: &FontFamily, faces: &mut FaceStore, providers: &FontProviders) -> Self {
         let mut chain: Vec<FontFaceKey> = Vec::new();
+        // qimu #106 probe round 2: bracket the collection call
+        // itself. The per-face markers below only start once
+        // `fonts_for_family` has returned; if a provider never
+        // returns, this begin marker (with no collected marker
+        // after it) is what names the segment. Marker only.
+        if crate::trace_hook_installed() {
+            crate::trace(&alloc::format!(
+                "editor.font family begin family={name:?}"
+            ));
+        }
         let inserts = providers.fonts_for_family(name);
         let total = inserts.len();
+        if crate::trace_hook_installed() {
+            crate::trace(&alloc::format!(
+                "editor.font family collected family={name:?} inserts={total}"
+            ));
+        }
         for (i, insert) in inserts.into_iter().enumerate() {
             // qimu #106 black box: one marker per face, emitted
             // BEFORE its install, so if an install never returns
@@ -92,6 +107,13 @@ impl Family {
                      or install a `FontProvider` of your own."
                 );
             }
+        }
+
+        if crate::trace_hook_installed() {
+            crate::trace(&alloc::format!(
+                "editor.font family end family={name:?} chain={}",
+                chain.len()
+            ));
         }
 
         Self {
