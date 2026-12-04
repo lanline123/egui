@@ -109,7 +109,7 @@ impl Generation {
         let ready = Arc::new(AtomicBool::new(false));
         let wedged = Arc::new(AtomicBool::new(false));
         let sweep_family = Arc::new(Mutex::new(None));
-        let gen = Self {
+        let generation = Self {
             id,
             born: Instant::now(),
             tx,
@@ -124,9 +124,9 @@ impl Generation {
         if spawned.is_err() {
             // Nowhere to run the enumeration: fail fast forever
             // rather than block a lookup on a channel nobody reads.
-            gen.wedged.store(true, Ordering::SeqCst);
+            generation.wedged.store(true, Ordering::SeqCst);
         }
-        gen
+        generation
     }
 }
 
@@ -286,8 +286,8 @@ impl SystemFontProvider {
         family: &FontFamily,
         base_char: char,
     ) -> Option<Option<FontInsert>> {
-        let gen = self.shared.current.lock().clone_handle();
-        if gen.wedged.load(Ordering::SeqCst) {
+        let handle = self.shared.current.lock().clone_handle();
+        if handle.wedged.load(Ordering::SeqCst) {
             // Terminally latched (replacement budget spent):
             // never wait on a wedged worker again.
             return None;
@@ -299,28 +299,31 @@ impl SystemFontProvider {
             locale: self.locale.clone(),
             reply: reply_tx,
         };
-        if gen.tx.send(request).is_err() {
+        if handle.tx.send(request).is_err() {
             // The worker is gone (panicked): same handling as a wedge.
-            self.declare_wedge(&gen, base_char);
+            self.declare_wedge(&handle, base_char);
             return None;
         }
         // The wait is bounded by what the worker still owes us:
         // the rest of its enumeration deadline while it is not
         // ready, the query bound once it is.
-        let wait = if gen.ready.load(Ordering::SeqCst) {
+        let wait = if handle.ready.load(Ordering::SeqCst) {
             QUERY_WAIT
         } else {
-            ENUM_WAIT.saturating_sub(gen.born.elapsed())
+            ENUM_WAIT.saturating_sub(handle.born.elapsed())
         };
         match reply_rx.recv_timeout(wait) {
             Ok(answer) => {
-                if gen.id > 0 && !gen.recovered.swap(true, Ordering::SeqCst) {
-                    trace_marker(&format!("editor.font sysfont recovered gen={}", gen.id));
+                if handle.id > 0 && !handle.recovered.swap(true, Ordering::SeqCst) {
+                    trace_marker(&format!(
+                        "editor.font sysfont recovered gen={}",
+                        handle.id
+                    ));
                 }
                 Some(answer)
             }
             Err(_) => {
-                self.declare_wedge(&gen, base_char);
+                self.declare_wedge(&handle, base_char);
                 None
             }
         }
@@ -329,11 +332,11 @@ impl SystemFontProvider {
     /// Declare a generation wedged and arrange its replacement.
     ///
     /// Idempotent per generation: only the first caller acts.
-    fn declare_wedge(&self, gen: &GenerationHandle, base_char: char) {
-        if gen.wedged.swap(true, Ordering::SeqCst) {
+    fn declare_wedge(&self, handle: &GenerationHandle, base_char: char) {
+        if handle.wedged.swap(true, Ordering::SeqCst) {
             return;
         }
-        if gen.ready.load(Ordering::SeqCst) {
+        if handle.ready.load(Ordering::SeqCst) {
             // Query-phase wedge: the worker is stuck inside this
             // character's lookup. The character is poison from now
             // on; a fresh worker (enumeration is unaffected) takes
@@ -342,21 +345,21 @@ impl SystemFontProvider {
             if epaint::trace_hook_installed() {
                 epaint::trace(&format!(
                     "editor.font sysfont wedged gen={} phase=query cluster={:?}",
-                    gen.id, base_char
+                    handle.id, base_char
                 ));
             }
         } else {
             // Enumeration-phase wedge: the sweep's current family
             // is the one it died on. Name it, and make the
             // replacement's sweep skip loading it.
-            let last_family = gen.sweep_family.lock().take();
+            let last_family = handle.sweep_family.lock().take();
             if let Some(family) = &last_family {
                 self.shared.poisoned_families.lock().insert(family.clone());
             }
             if epaint::trace_hook_installed() {
                 epaint::trace(&format!(
                     "editor.font sysfont wedged gen={} phase=enum last_family={:?}",
-                    gen.id, last_family
+                    handle.id, last_family
                 ));
             }
         }
@@ -373,7 +376,7 @@ impl SystemFontProvider {
             self.shared.poisoned_families.lock().clone(),
         );
         let mut current = self.shared.current.lock();
-        if current.id == gen.id {
+        if current.id == handle.id {
             *current = replacement;
         }
     }
