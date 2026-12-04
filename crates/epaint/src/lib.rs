@@ -226,12 +226,19 @@ pub fn set_trace_hook(hook: TraceHook) {
 
 /// Whether a trace hook is installed, so hot paths can skip
 /// formatting a marker nobody will read.
-pub(crate) fn trace_hook_installed() -> bool {
+///
+/// Public so sibling crates in this workspace (e.g. font
+/// providers) can emit through the same hook.
+pub fn trace_hook_installed() -> bool {
     TRACE_HOOK.get().is_some()
 }
 
 /// Emit one stage marker to the installed hook, if any.
-pub(crate) fn trace(msg: &str) {
+///
+/// Public for the same reason as [`trace_hook_installed`]:
+/// the markers of one investigation must land in one log,
+/// whichever crate in the workspace produces them.
+pub fn trace(msg: &str) {
     if let Some(hook) = TRACE_HOOK.get() {
         hook(msg);
     }
